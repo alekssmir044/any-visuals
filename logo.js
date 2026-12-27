@@ -66,10 +66,11 @@
       // The hidden 3.6 units of ice inside the gold rim stay anchored.
       const peak = 103 + (17*i)%40;
       const p = tick < peak ? tick/peak : (frames-tick)/(frames-peak);
-      const length = 3.6 + (h-3.6)*(1.32 + .48*p*p*(3-2*p));
+      const scale = 1.32 + .48*p*p*(3-2*p);
+      const length = h*scale;
       const u = x*c + z*s, v = (6-y)*up + (z*c-x*s)*depth;
       const endX = u + dx*c + dz*s, endY = v + length*up + (dz*c-dx*s)*depth;
-      return {u,v,endX,endY,r:r*.78,light:sin(a*3+i*1.72+time*1.65)};
+      return {u,v,endX,endY,scale,r:r*.78,light:sin(a*3+i*1.72+time*1.65)};
     });
     return {c,s,ice};
   }
@@ -141,10 +142,12 @@
     const aspect = hypot(c, .22*s);
     // Expand the baked contour around the moving ice tips. Sample the
     // tapered shafts too, so side views keep a continuous light ribbon.
+    const index = Math.floor(frame);
+    const next = (index + 1) % frames, f = frame - index;
     const trace = rays.map(({x,y}, i) => {
       const len = hypot(x*aspect,y);
       const dx = x*aspect/len, dy = y/len;
-      let radius = radii[frame*count+i] * (520/460);
+      let radius = ((1-f)*radii[index*count+i] + f*radii[next*count+i]) * (520/460);
       if (dy > 0) {
         for (const {u,v,endX,endY,r} of ice) {
           for (let k=0; k<=4; k++) {
@@ -173,6 +176,12 @@
   }
 
   window.Logo = class Logo {
+    static scale(w,h) {
+      return min(w*.61,h*.54)/353;
+    }
+    constructor(redraw) {
+      this.model = new Model17(redraw);
+    }
     angle = 0;
     turning = true;
     response = 1;
@@ -234,17 +243,22 @@
     }
 
     draw(ctx, w, h, m) {
-      const index = this.turning ? Math.round(this.angle*frames/TAU) % frames : front;
-      const frame = WinterStage.logo.frame(index, this.turning);
-      if (!frame) return;
-      if (this.lastFrame !== frame.index || this.lastTime !== m.time) {
-        this.frost = ornaments(frame.index, m.time);
+      // Fit to the physical pixels of this screen. WebGL uses the exact
+      // current rotation, including all angles between the contour samples.
+      if (this.model.pending && !WinterStage.logo.last) return;
+      const size = Logo.scale(w,h);
+      const turn = this.turning ? this.angle*frames/TAU % frames : front;
+      const fallback = this.model.program ? null : WinterStage.logo.frame(Math.round(turn)%frames,this.turning);
+      if (!this.model.program && !fallback) return;
+      const index = fallback ? fallback.index : turn;
+      if (this.lastFrame !== index || this.lastTime !== m.time) {
+        this.frost = ornaments(index, m.time);
         this.lastTime = m.time;
-        this.lastFrame = frame.index;
+        this.lastFrame = index;
         this.rim = null;
       }
-      // Orthographic projection. The only scale is the viewport fit.
-      const size = min(w*.61,h*.54)/353;
+      const pixels = max(this.pixelBudget || 0, size*520*ctx.getTransform().a);
+      const surface = this.model.render(this.frost, m.time, pixels);
       ctx.save();
       ctx.translate(w*.5,h*(w<h ? .455 : .438));
       ctx.scale(size,size);
@@ -255,13 +269,19 @@
       ctx.fillStyle = shade;
       ctx.fillRect(-285,-285,570,570);
       if (this.response) {
-        this.rim ??= silhouette(frame.index, this.frost);
+        this.rim ??= silhouette(index, this.frost);
         this.corona(ctx,m.time);
       }
-      paintIce(ctx, this.frost);
-      ctx.imageSmoothingQuality = 'high';
-      frame.paint(ctx, -260, -260, 520, 520);
-      twinkle(ctx, this.frost, frame.index, m.time);
+      if (surface) {
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(surface,-260,-260,520,520);
+      } else if (fallback) {
+        paintIce(ctx, this.frost);
+        ctx.imageSmoothingQuality = 'high';
+        // The backup film stores two pixels per unit, centred on the camera.
+        fallback.paint(ctx, -184, -216, 368, 432);
+      }
+      twinkle(ctx, this.frost, index, m.time);
       ctx.restore();
     }
   };

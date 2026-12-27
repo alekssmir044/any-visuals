@@ -111,25 +111,51 @@
   }
 
   class View {
+    heights = new Float32Array(N);
     constructor(doc, model) {
       this.doc = doc;
       this.node = doc.getElementById('spectrum');
       this.ctx = this.node.querySelector('canvas').getContext('2d', {alpha:false});
-      this.observer = new doc.defaultView.ResizeObserver(() => {
+      this.changed = () => {
         if (!doc.defaultView || doc.defaultView.closed) return;
         this.resize();
         model.draw();
-      });
+      };
+      this.checkDensity = () => {
+        if (this.densityChanged) this.changed();
+      };
+      doc.defaultView.addEventListener('focus', this.checkDensity);
+      this.observer = new doc.defaultView.ResizeObserver(this.changed);
       this.observer.observe(this.node);
       this.resize();
     }
+    dispose() {
+      this.observer.disconnect();
+      this.doc.defaultView?.removeEventListener('focus', this.checkDensity);
+      this.densityQuery?.removeEventListener('change', this.changed);
+    }
+    get densityChanged() {
+      const view = this.doc.defaultView;
+      return view && !view.closed && this.density !== (view.devicePixelRatio || 1);
+    }
     resize() {
+      // Moving a paused window between monitors can change its pixel density
+      // without changing its CSS size or firing a ResizeObserver callback.
+      const view = this.doc.defaultView;
+      const density = view.devicePixelRatio || 1;
+      if (density !== this.density) {
+        this.density = density;
+        this.densityQuery?.removeEventListener('change', this.changed);
+        this.densityQuery = view.matchMedia('(resolution: ' + density + 'dppx)');
+        this.densityQuery.addEventListener('change', this.changed);
+      }
       const w = this.w = max(1, this.node.clientWidth), h = this.h = max(1, this.node.clientHeight);
-      const dpr = min(this.doc.defaultView.devicePixelRatio || 1, 2, 3000 / w, 1900 / h);
+      const dpr = min(density, 3, 5120 / w, 5120 / h, sqrt(10_000_000 / (w*h)));
       const ctx = this.ctx;
       ctx.canvas.width = Math.round(w * dpr);
       ctx.canvas.height = Math.round(h * dpr);
       ctx.setTransform(ctx.canvas.width / w, 0, 0, ctx.canvas.height / h, 0, 0);
+      this.fadeScale = null;
       this.ink = palette(ctx, w);
       const sky = this.sky = ctx.createRadialGradient(w / 2, h * .48, 0, w / 2, h * .45, max(w, h) * .68);
       sky.addColorStop(0, '#302940');
@@ -146,8 +172,9 @@
       const bw = max(1, step * .69);
       ctx.save();
       ctx.fillStyle = ink;
-      ctx.beginPath();
-      const caps = new Path2D();
+      ctx.globalAlpha = .68;
+      // Separate rectangles keep the gradient on the fast Canvas path.
+      // Clipping it to a 300-part path can stall the entire frame on WebKit.
       for (let i = 0; i < count; i++) {
         const left = Math.floor(i * N / count), end = Math.floor((i + 1) * N / count);
         let db = 0, peak = 0;
@@ -156,22 +183,25 @@
           peak = max(peak, m.peaks[j]);
         }
         const x = step * (i + .5) - bw * .5;
-        const height = max(1, heightAt(db));
-        ctx.rect(x, floor - height, bw, height);
-        if (peak > .025) caps.rect(x, floor - heightAt(peak) - 3, bw, max(1, bw * .38));
+        this.heights[i] = max(1, heightAt(db));
+        if (peak > .025) ctx.fillRect(x, floor - heightAt(peak) - 3, bw, max(1, bw * .38));
       }
-      ctx.fillStyle = ink;
-      ctx.globalAlpha = .68;
-      ctx.fill(caps);
-      ctx.globalAlpha = .92;
-      ctx.fill();
-      const fade = ctx.createLinearGradient(0, floor - scale, 0, floor);
-      fade.addColorStop(0, '#19172400');
-      fade.addColorStop(.60, '#1917240f');
-      fade.addColorStop(1, '#100f1bc8');
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = fade;
-      ctx.fill();
+      if (this.fadeScale !== scale || this.fadeFloor !== floor) {
+        this.fadeScale = scale;
+        this.fadeFloor = floor;
+        const fade = this.fade = ctx.createLinearGradient(0, floor - scale, 0, floor);
+        fade.addColorStop(0, '#19172400');
+        fade.addColorStop(.60, '#1917240f');
+        fade.addColorStop(1, '#100f1bc8');
+      }
+      for (let pass = 0; pass < 2; pass++) {
+        ctx.globalAlpha = pass ? 1 : .92;
+        ctx.fillStyle = pass ? this.fade : ink;
+        for (let i = 0; i < count; i++) {
+          const height = this.heights[i];
+          ctx.fillRect(step * (i + .5) - bw * .5, floor - height, bw, height);
+        }
+      }
       ctx.restore();
       if (show) return;
       ctx.fillStyle = '#e0def42a';
@@ -190,12 +220,18 @@
         ctx.fillText(text, max(8, min(w - 8, x)), (h + floor) * .5 + 2);
       }
     }
+    get floor() {
+      return this.h - (this.doc.body.classList.contains('show') ? 0 : this.h < 360 ? 26 : 36);
+    }
+    get logoPixels() {
+      return Logo.scale(this.w, this.floor) * 520 * this.ctx.canvas.width / this.w;
+    }
     draw(model) {
       const {ctx,w,h} = this;
       const m = model.motion, show = this.doc.body.classList.contains('show');
       ctx.fillStyle = this.sky;
       ctx.fillRect(0, 0, w, h);
-      const floor = h - (show ? 0 : h < 360 ? 26 : 36);
+      const floor = this.floor;
       this.spectrum(m, floor, show);
       model.logo.draw(ctx, w, floor, m);
       model.winter.draw(ctx, w, floor, m.time, m);
@@ -204,7 +240,7 @@
 
   window.Visuals = class Visuals {
     constructor() {
-      this.logo = new Logo();
+      this.logo = new Logo(() => this.draw());
       this.winter = new WinterStage(() => this.draw());
       this.motion = new Envelope();
       this.signal = { db: new Float32Array(N) };
@@ -214,7 +250,7 @@
       this.reset(null);
     }
     project(doc) {
-      this.output?.observer.disconnect();
+      this.output?.dispose();
       this.output = doc ? new View(doc, this) : null;
       this.draw();
     }
@@ -241,6 +277,12 @@
     draw(force = true) {
       const now = performance.now();
       const output = this.output && !this.output.doc.hidden ? this.output : null;
+      // Some browser/display combinations report a new DPR before delivering
+      // either a resize or media query event. Update before choosing the target.
+      if (!document.hidden && this.main.densityChanged) this.main.resize();
+      if (output?.densityChanged) output.resize();
+      // Render once for the larger view, even on frames that skip the preview.
+      this.logo.pixelBudget = max(document.hidden ? 0 : this.main.logoPixels, output?.logoPixels || 0);
       if (output) output.draw(this);
       if (document.hidden) return;
       if (force || !output || now >= this.nextPreview) {

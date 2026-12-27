@@ -21,13 +21,12 @@ html = re.sub(r"\?v=[0-9.]+", "", source("index.html"))
 html = html.replace("Vector.svg", uri(ROOT / "Vector.svg", "image/svg+xml"))
 html = html.replace('<link rel="stylesheet" href="styles.css">',
                     "<style>\n" + source("styles.css") + "</style>")
-strips = {p.stem: uri(p, "image/webp") for p in sorted((ROOT / "assets/winter").glob("*.webp"))}
-for name, count in (("logo", 20), ("dancer", 12)):
+strips = {}
+for name, count in (("backup", 30), ("dancer", 12)):
     for i in range(count):
         key = f"{name}-{i:02d}"
-        if key not in strips:
-            raise FileNotFoundError(key)
-scripts = ['window.winterFiles = ' + json.dumps(strips) + ';']
+        strips[key] = uri(ROOT / "assets/winter" / f"{key}.webp", "image/webp")
+scripts = ['window.winterFiles = ' + json.dumps(strips) + ';', source("assets/winter/mesh.js")]
 pattern = r'  <script defer src="([^"]+)"></script>\n'
 scripts.extend(source(name) for name in re.findall(pattern, html))
 html = re.sub(pattern, "", html)

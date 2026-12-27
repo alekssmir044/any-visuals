@@ -62,7 +62,8 @@
       return this.last;
     }
   }
-  const logo = new Film('logo',508,508,4,3,20);
+  // Backup poses are cropped to the visible area of a 1040 px render.
+  const logo = new Film('backup',736,864,4,2,30);
   const dancer = new Film('dancer',240,448,6,4,12);
 
   // Seed the flakes once. Both windows can sample this field at the same
@@ -239,7 +240,8 @@
   window.WinterStage = class WinterStage {
     static logo = logo;
     static dancer = dancer;
-    static ready = Promise.all([logo.load(0).loaded, dancer.load(0).loaded, logo.load(19).loaded]);
+    // The logo strips are fetched lazily only if WebGL cannot draw the mesh.
+    static ready = dancer.load(0).loaded;
     snow = true;
     dancer = true;
     constructor(redraw) {
