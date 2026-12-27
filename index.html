@@ -30,12 +30,12 @@
   button, .show #fullscreen { transition: none }
 }
   </style>
-  <link rel="stylesheet" href="styles.css?v=2.0.1">
-  <script defer src="audio.js?v=2.0.1"></script>
-  <script defer src="logo.js?v=2.0.1"></script>
-  <script defer src="visuals.js?v=2.0.1"></script>
-  <script defer src="projection.js?v=2.0.1"></script>
-  <script defer src="app.js?v=2.0.1"></script>
+  <link rel="stylesheet" href="styles.css?v=2.1.0">
+  <script defer src="audio.js?v=2.1.0"></script>
+  <script defer src="logo.js?v=2.1.0"></script>
+  <script defer src="visuals.js?v=2.1.0"></script>
+  <script defer src="projection.js?v=2.1.0"></script>
+  <script defer src="app.js?v=2.1.0"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -89,7 +89,7 @@
             <label for="volume">Громкость <output id="volumeLabel" for="volume"></output></label>
             <input id="volume" type="range" min="0" max="100" step="1" value="80">
           </div>
-          <label for="response">Пульсация логотипа <output id="responseLabel" for="response"></output></label>
+          <label for="response">Пульсация контура <output id="responseLabel" for="response"></output></label>
           <input type="range" min="0" max="160" step="5" value="100" id="response">
           <label class="check"><input type="checkbox" id="rotation" checked>Вращение логотипа</label>
         </section>
@@ -99,7 +99,7 @@
 
     <main>
       <section id="spectrum" aria-label="Горизонтальный спектр с объёмным логотипом">
-        <canvas aria-label="Частоты от 20 Гц до 20 кГц слева направо. Логотип 17 вращается вокруг вертикальной оси и пульсирует в ритме звука."></canvas>
+        <canvas aria-label="Частоты от 20 Гц до 20 кГц слева направо. Объёмный логотип 17 вращается вокруг вертикальной оси. Световой контур пульсирует в ритме звука."></canvas>
         <div class="readout">
           <h2><svg aria-hidden="true"><use href="#i-spectrum"/></svg>Спектр</h2>
           <span id="hz" title="Частота самого сильного пика">— Гц</span>

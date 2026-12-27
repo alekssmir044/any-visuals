@@ -14,6 +14,7 @@
   $('rotation').checked = !reduced.matches;
   function rotation() {
     visuals.logo.turning = $('rotation').checked;
+    if (!visuals.logo.turning) visuals.logo.angle = 0;
     visuals.draw();
   }
   rotation();
