@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#faf4ed">
+  <title>ANY@VISUALS</title>
+  <link rel="icon" type="image/svg+xml" href="Vector.svg">
+  <style id="stage-style">
+/* The separate window must work from file:// without fetching local assets. */
+.projector { --graph: #191724; --surface: #fffaf3; margin: 0; background: var(--graph); overflow: hidden }
+.projector .app { height: 100vh; height: 100dvh }
+.projector .symbols { width: 0; height: 0; position: absolute }
+.projector main { height: 100% }
+.show main { display: grid; gap: 1px }
+.show:not(.instruments) main { grid-template: "stage" 1fr / 1fr; overflow: hidden }
+.show:not(.instruments) main .panel:not(.stage) { display: none }
+.show .panel { min-height: 0; min-width: 0; overflow: hidden }
+.show .stage { grid-area: stage }
+.show .history { grid-area: history }
+.show .spectrum { grid-area: spectrum }
+.show .wave { grid-area: wave }
+.show .stereo { grid-area: stereo }
+.mark { grid-area: mark }
+.show.instruments main {
+  grid-template: "stage stage history" minmax(0, 1.65fr)
+                 "stage stage spectrum" minmax(0, 1fr)
+                 "mark wave stereo" minmax(0, .93fr) / min(26dvh, 23vw) minmax(0, 1fr) 28%;
+}
+@media (max-width: 650px) and (orientation: portrait) {
+  .show.instruments main {
+    grid-template: "stage stage stage" 44% "history history history" 22%
+                   "mark wave wave" 12% "spectrum spectrum stereo" 1fr / min(12dvh, 31vw) 1fr 50%;
+  }
+}
+.projector .panel { position: relative }
+.projector .plot { position: absolute; inset: 0; overflow: hidden; background: var(--graph) }
+.projector .plot canvas { position: absolute; inset: 0; width: 100%; height: 100% }
+.projector #fullscreen { border: 0; border-radius: 8px; width: 38px; height: 38px; padding: 9px; cursor: pointer }
+.projector #fullscreen svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round }
+.projector #history { cursor: default }
+.show .app { background: var(--graph); --gap: 1px; --edge: 0px; --bar: 0px; min-height: 0 }
+.show main { background: #403d52; padding: 0 }
+.show .panel { border-radius: 0; border: 0; box-shadow: none }
+.show .heading, .show .source, .show .inputs, .show h1, .show .actions::before, .show #project, .show #settings { display: none }
+.show .topbar { display: block; border: 0 }
+.show #fullscreen { position: fixed; top: calc(10px + env(safe-area-inset-top)); z-index: 4; opacity: .9 }
+.show #fullscreen { right: calc(10px + env(safe-area-inset-right)); color: var(--surface); background: #19172499; opacity: .65; transition: opacity .2s }
+.show #fullscreen:hover, .show #fullscreen:focus-visible { opacity: 1 }
+.show.quiet, .show.quiet #history { cursor: none }
+.show.quiet #fullscreen:not(:focus-visible), .show.quiet .probe { opacity: 0 }
+@media (prefers-reduced-motion: reduce) {
+  button, select, .show #fullscreen { transition: none }
+}
+  </style>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="audio.js"></script>
+  <script defer src="crystal.js"></script>
+  <script defer src="particles.js"></script>
+  <script defer src="optics.js"></script>
+  <script defer src="stage.js"></script>
+  <script defer src="logo.js"></script>
+  <script defer src="visuals.js"></script>
+  <script defer src="projection.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M3 16V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v2M5.2 11H22l-2.6 8a1.5 1.5 0 0 1-1.4 1H4.4A1.5 1.5 0 0 1 3 18Z"/></symbol>
+    <symbol id="microphone" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/></symbol>
+    <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Zm13-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></symbol>
+    <symbol id="screens" viewBox="0 0 24 24"><rect x="2" y="8" width="14" height="11" rx="1.5"/><path d="M7 5V4a1 1 0 0 1 1-1h13a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-2M9 19v3m-3 0h6"/></symbol>
+    <symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M5 4h5v16H5zm9 0h5v16h-5z"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l13-8Z"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V4a1 1 0 0 1 1-1h5m6 0h5a1 1 0 0 1 1 1v5m0 6v5a1 1 0 0 1-1 1h-5m-6 0H4a1 1 0 0 1-1-1v-5"/></symbol>
+    <symbol id="shrink" viewBox="0 0 24 24"><path d="M3 9h6V3m6 0v6h6m0 6h-6v6m-6 0v-6H3"/></symbol>
+    <symbol id="tune" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="crystal" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 10 9-5M3 7l9 5v10"/></symbol>
+    <symbol id="dots" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="4" cy="12" r="2"/><circle cx="12" cy="12" r="2.5"/><circle cx="20" cy="12" r="1.5"/><circle cx="7" cy="5" r="1.3"/><circle cx="16" cy="5" r="2"/><circle cx="7" cy="19" r="2"/><circle cx="16" cy="19" r="1.3"/></g></symbol>
+    <symbol id="light" viewBox="0 0 24 24"><path d="M2 7c7-9 13 9 20 0M2 12c7-9 13 9 20 0M2 17c7-9 13 9 20 0"/></symbol>
+    <symbol id="waterfall" viewBox="0 0 24 24"><path d="M3 5v8m0 4v2M7.5 4v1m0 4v11M12 6v9m0 3v2m4.5-16v6m0 4v4M21 5v2m0 4v9"/></symbol>
+    <symbol id="i-spectrum" viewBox="0 0 24 24"><path d="M3 4h9M3 8h15M3 12h10M3 16h18M3 20h13"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 12h3l2.5-7 4 15 3.5-17 3 12 1-3h3"/></symbol>
+    <symbol id="diamond" viewBox="0 0 24 24"><path d="m12 2 10 10-10 10L2 12zm0 5 5 5-5 5-5-5Z"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  </svg>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <h1 translate="no">ANY<span>@</span>VISUALS</h1>
+      </div>
+      <div class="source">
+        <button id="transport" class="icon key" aria-label="Пауза" title="Пауза (пробел)" aria-keyshortcuts="Space">
+          <svg aria-hidden="true"><use href="#pause"/></svg>
+        </button>
+        <div class="track">
+          <div class="status">
+            <i aria-hidden="true"></i>
+            <span id="sourceName" role="status" title="Беззвучная демонстрация">Демо-режим</span>
+            <span id="time" hidden></span>
+          </div>
+          <input type="range" id="seek" min="0" max="1" value="0" step="0.01" aria-label="Позиция в треке" hidden>
+        </div>
+        <button class="icon plain" id="unload" aria-label="Вернуться к демо" title="Вернуться к демо" hidden><svg aria-hidden="true"><use href="#close"/></svg></button>
+      </div>
+      <div class="inputs">
+        <button id="open" class="key primary" aria-label="Открыть файл" title="Открыть файл"><svg aria-hidden="true"><use href="#folder"/></svg><span>Открыть файл</span></button>
+        <input type="file" id="file" accept="audio/*,.wav,.mp3,.ogg,.flac,.aac,.m4a,.opus,.aiff" hidden>
+        <button id="mic" class="key" aria-pressed="false" title="Включить микрофон"><svg aria-hidden="true"><use href="#microphone"/></svg><span>Микрофон</span></button>
+        <button id="system" class="key" aria-pressed="false" title="Выберите весь экран или вкладку микшера и включите передачу звука"><svg aria-hidden="true"><use href="#speaker"/></svg><span>Системный звук</span></button>
+      </div>
+      <div class="actions">
+        <button id="project" class="plain" aria-pressed="false" title="Открыть визуалы в отдельном окне"><svg aria-hidden="true"><use href="#screens"/></svg><span>Второй экран</span></button>
+        <button class="icon plain" id="settings" aria-label="Настройки" title="Настройки" aria-expanded="false" aria-controls="options"><svg aria-hidden="true"><use href="#tune"/></svg></button>
+        <section class="options" id="options" aria-label="Настройки" hidden>
+          <h2>Настройки</h2>
+          <label for="gain">Чувствительность <output id="gainLabel" for="gain"></output></label>
+          <input type="range" min="-24" max="36" step="1" value="0" id="gain">
+          <div id="volumeRow" hidden>
+            <label for="volume">Громкость <output id="volumeLabel" for="volume"></output></label>
+            <input id="volume" type="range" min="0" max="100" step="1" value="80">
+          </div>
+          <label class="check"><input type="checkbox" id="keyboard" checked>Фортепианная шкала</label>
+          <label class="check"><input type="checkbox" id="instruments" aria-keyshortcuts="I" checked>Приборы при показе</label>
+          <label class="check"><input type="checkbox" id="rotation" checked>Вращение логотипа</label>
+        </section>
+        <button class="icon plain" id="fullscreen" aria-label="На весь экран" title="На весь экран (F)" aria-keyshortcuts="F"><svg aria-hidden="true"><use href="#expand"/></svg></button>
+      </div>
+    </header>
+
+    <main>
+      <section class="panel stage" aria-label="Аудиореактивная сцена">
+        <div class="heading">
+          <div class="modes" role="group" aria-label="Визуализация">
+            <button aria-pressed="true" aria-keyshortcuts="1" title="3D-скульптура (1)"><svg aria-hidden="true"><use href="#crystal"/></svg>Скульптура</button>
+            <button aria-pressed="false" aria-keyshortcuts="2" title="Потоки частиц (2)"><svg aria-hidden="true"><use href="#dots"/></svg>Частицы</button>
+            <button aria-pressed="false" aria-keyshortcuts="3" title="Оптическая интерференция (3)"><svg aria-hidden="true"><use href="#light"/></svg>Оптика</button>
+          </div>
+          <div class="duration">
+            <select id="interval" aria-label="Автосмена визуализаций" title="Интервал смены сцен">
+              <option value="10">Авто · 10 с</option>
+              <option value="20" selected>Авто · 20 с</option>
+              <option value="40">Авто · 40 с</option>
+              <option value="90">Авто · 90 с</option>
+              <option value="0">Вручную</option>
+            </select>
+            <svg aria-hidden="true"><use href="#down"/></svg>
+          </div>
+        </div>
+        <div class="plot" id="stage"><canvas aria-label="Объёмная скульптура, потоки частиц и оптические узоры под звук"></canvas></div>
+      </section>
+      <section class="panel history">
+        <div class="heading">
+          <h2><svg aria-hidden="true"><use href="#waterfall"/></svg>Спектрограмма</h2>
+          <span class="legend" aria-label="Цветовая шкала">−90 <i></i> 0 дБ</span>
+          <div class="duration">
+            <select id="duration" aria-label="Длина истории" title="Длина истории">
+              <option value="3">3 с</option><option value="6" selected>6 с</option><option value="12">12 с</option><option value="24">24 с</option>
+            </select>
+            <svg aria-hidden="true"><use href="#down"/></svg>
+          </div>
+        </div>
+        <div class="plot" id="history">
+          <canvas aria-label="Громкость частот от 20 Гц до 20 кГц во времени"></canvas>
+          <canvas aria-hidden="true" class="grid"></canvas>
+          <div class="probe" hidden><span></span></div>
+        </div>
+      </section>
+      <section class="panel spectrum">
+        <div class="heading">
+          <h2><svg aria-hidden="true"><use href="#i-spectrum"/></svg>Спектр</h2>
+          <span id="hz" class="reading" title="Частота самого сильного пика">— Гц</span>
+        </div>
+        <div class="plot" id="spectrum"><canvas aria-label="Текущий спектр частот"></canvas><canvas aria-hidden="true" class="grid"></canvas></div>
+      </section>
+      <section class="panel mark" aria-label="Логотип">
+        <div class="plot" id="logo"><canvas aria-label="Объёмный логотип 17"></canvas></div>
+      </section>
+      <section class="panel wave">
+        <div class="heading">
+          <h2><svg aria-hidden="true"><use href="#i-wave"/></svg>Форма волны</h2>
+          <span id="peak" class="reading" title="Пиковый уровень сигнала">— dBFS</span>
+        </div>
+        <div class="plot" id="wave"><canvas aria-label="Амплитуда сигнала во времени"></canvas><canvas aria-hidden="true" class="grid"></canvas></div>
+      </section>
+      <section class="panel stereo">
+        <div class="heading">
+          <h2><svg aria-hidden="true"><use href="#diamond"/></svg>Стереоскоп</h2>
+          <span id="correlation" class="reading" title="Корреляция левого и правого каналов">—</span>
+        </div>
+        <div class="plot" id="stereo"><canvas aria-label="Стереополе и уровни левого и правого каналов"></canvas></div>
+      </section>
+    </main>
+  </div>
+  <audio id="audio" preload="auto"></audio>
+  <div id="drop" hidden>Отпустите аудиофайл</div>
+  <div id="notice" role="alert" hidden></div>
+  <noscript>Включите JavaScript для визуализации звука.</noscript>
+</body>
+</html>

@@ -1,0 +1,7 @@
+.DS_Store
+.env
+.env.*
+node_modules/
+
+# Local design reference
+/U0NQFj.png
