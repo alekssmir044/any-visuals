@@ -11,11 +11,6 @@
   let animator = window;
   const live = () => mode === 'mic' || mode === 'system';
   const projection = new Projection(visuals, visibility, notify);
-  projection.key = key => {
-    if (key === 'KeyI') $('instruments').click();
-    else visuals.stage.select(Number(key.at(-1)) - 1);
-  };
-
   $('rotation').checked = !reduced.matches;
   function rotation() {
     visuals.logo.turning = $('rotation').checked;
@@ -92,7 +87,7 @@
     body.classList.toggle('paused', value);
     projection.sync();
     button('transport', value ? 'play' : 'pause',
-      value ? (mode === 'file' && audio.ended ? 'Сначала' : 'Продолжить') : (live() ? 'Заморозить графики' : 'Пауза'), 'пробел');
+      value ? (mode === 'file' && audio.ended ? 'Сначала' : 'Продолжить') : (live() ? 'Приостановить визуализацию' : 'Пауза'), 'пробел');
     schedule();
   }
   function captureButtons() {
@@ -232,20 +227,14 @@
       if (!$('options').hidden && !e.target.closest('#options,#settings')) options(false);
     });
   }
-  $('duration').onchange = e => {
-    visuals.duration = Number(e.target.value);
-    visuals.reset(mode === 'demo' ? null : input.frame);
-    visuals.resize();
+  $('response').oninput = () => {
+    const value = $('response').valueAsNumber;
+    fill($('response'));
+    $('responseLabel').value = value + '%';
+    visuals.logo.response = value / 100;
+    visuals.draw();
   };
-  $('keyboard').onchange = e => { visuals.keyboard = e.target.checked; visuals.resize(); };
-  const instruments = $('instruments');
-  function syncInstruments() {
-    body.classList.toggle('instruments', instruments.checked);
-    projection.sync();
-    visuals.resize();
-  }
-  instruments.onchange = syncInstruments;
-  syncInstruments();
+  $('response').oninput();
   $('gain').oninput = () => {
     const value = $('gain').valueAsNumber;
     fill($('gain'));
@@ -264,13 +253,14 @@
   function reveal() {
     body.classList.remove('quiet');
     clearTimeout(idleTimer);
-    if (body.classList.contains('show') && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    if (body.classList.contains('show')) {
       idleTimer = setTimeout(() => body.classList.add('quiet'), 2000);
     }
   }
   function presentation(show) {
     options(false);
     body.classList.toggle('show', show);
+    visuals.resize();
     if (!tabFocus && document.activeElement === $('fullscreen')) $('fullscreen').blur();
     reveal();
     button('fullscreen', show ? 'shrink' : 'expand', show ? 'Выйти из полноэкранного режима' : 'На весь экран', 'F');
@@ -284,7 +274,10 @@
     } catch { /* The same minimal view works in browsers without native fullscreen. */ }
   }
   $('fullscreen').onclick = fullscreen;
-  document.addEventListener('pointermove', () => { if (body.classList.contains('show')) reveal(); });
+  $('spectrum').ondblclick = fullscreen;
+  for (const event of ['pointermove', 'pointerdown']) {
+    document.addEventListener(event, () => { if (body.classList.contains('show')) reveal(); });
+  }
   document.addEventListener('fullscreenchange', () => presentation(!!document.fullscreenElement));
   let tabFocus = false;
   document.addEventListener('pointerdown', () => { tabFocus = false; });
@@ -297,10 +290,6 @@
       return;
     }
     if (e.target.matches('input,select')) return;
-    if (/^Digit[123]$/.test(e.code) || e.code === 'KeyI') {
-      if (!e.repeat) projection.key(e.code);
-      return;
-    }
     if (e.code === 'KeyF' && !e.repeat) { e.preventDefault(); fullscreen(); }
     if (e.code === 'Space' && !(tabFocus && e.target.matches('button'))) {
       e.preventDefault();

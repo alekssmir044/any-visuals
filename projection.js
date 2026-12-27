@@ -1,4 +1,4 @@
-// The popup contains the graphs and the mark only. It never asks for media
+// The popup contains the spectrum and the mark only. It never asks for media
 // permission, creates another player or receives the source's file name.
 window.Projection = class Projection {
   constructor(visuals, visibility, notify) {
@@ -32,12 +32,12 @@ window.Projection = class Projection {
     const clone = selector => document.querySelector(selector).cloneNode(true);
     doc.head.append(clone('#stage-style'));
     const app = doc.createElement('div'), header = doc.createElement('header');
-    const charts = clone('main'), button = clone('#fullscreen');
+    const scene = clone('main'), button = clone('#fullscreen');
     app.className = 'app';
     header.className = 'topbar';
-    for (const node of charts.querySelectorAll('.heading, .probe')) node.remove();
+    scene.querySelector('.readout').remove();
     header.append(button);
-    app.append(header, charts);
+    app.append(header, scene);
     doc.body.className = 'show projector';
     doc.body.append(clone('.symbols'), app);
     this.sync();
@@ -69,15 +69,13 @@ window.Projection = class Projection {
     doc.addEventListener('pointerdown', reveal);
     doc.addEventListener('visibilitychange', this.visibility);
     doc.addEventListener('keydown', e => {
-      if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey &&
-          (/^Digit[123]$/.test(e.code) || e.code === 'KeyI')) this.key(e.code);
       if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         expand();
       }
     });
     button.onclick = expand;
-    charts.ondblclick = expand;
+    scene.ondblclick = expand;
     updateButton();
     win.addEventListener('pagehide', () => {
       if (this.window === win) this.close(false);
@@ -97,14 +95,12 @@ window.Projection = class Projection {
         return;
       } catch { /* The window can still be moved by hand. */ }
     }
-    this.notify('Перенесите окно с графиками на второй экран и нажмите в нём F.');
+    this.notify('Перенесите окно с визуализацией на второй экран и нажмите в нём F.');
   }
 
   sync() {
     if (!this.doc) return;
-    for (const cls of ['paused', 'instruments']) {
-      this.doc.body.classList.toggle(cls, document.body.classList.contains(cls));
-    }
+    this.doc.body.classList.toggle('paused', document.body.classList.contains('paused'));
   }
 
   mark(active) {
