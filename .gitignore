@@ -5,3 +5,6 @@ node_modules/
 
 # Local design reference
 /U0NQFj.png
+
+# Standalone release bundle
+/ANY-VISUALS.html

@@ -1,4 +1,4 @@
-// The popup contains the spectrum and the mark only. It never asks for media
+// The popup contains just the shared scene. It never asks for media
 // permission, creates another player or receives the source's file name.
 window.Projection = class Projection {
   constructor(visuals, visibility, notify) {

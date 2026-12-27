@@ -1,201 +1,178 @@
 (() => {
   'use strict';
   const { PI, sin, cos, abs, min, max, hypot } = Math;
-  const TAU = 2 * PI, EPS = 1e-7;
+  const TAU = 2 * PI;
   const clamp = n => min(1, max(0, n));
-  const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
-  const sub = (a, b) => a.map((v, i) => v - b[i]);
-  const unit = a => {
-    const length = hypot(...a);
-    return a.map(v => v / length);
-  };
-  const cross = ([x,y,z], [a,b,c]) => [y*c-z*b, z*a-x*c, x*b-y*a];
 
-  // Six closed solids made from Vector.svg. Y points down, +Z faces the viewer.
-  // Build once, including the rear bevels. Neither light nor sound moves a vertex.
-  const mesh = [], outline = [];
-  function solid(part, material, depth, bevel, shape) {
-    const n = shape.length;
-    const ring = shape.map(([x,y]) => [x - 176.5, y - 160.25]);
-    const area = ring.reduce((a,[x,y],i) => a + x*ring[(i+1)%n][1] - y*ring[(i+1)%n][0], 0);
-    if (area < 0) ring.reverse();
-
-    const inward = ring.map(([x,y], i) => {
-      const [u,v] = ring[(i+1)%n];
-      return unit([y-v, u-x]);
-    });
-    const inset = ring.map(([x,y], i) => {
-      const a = inward[(i+n-1)%n], b = inward[i];
-      const k = bevel / (1 + a[0]*b[0] + a[1]*b[1]);
-      return [x + k*(a[0]+b[0]), y + k*(a[1]+b[1])];
-    });
-    function add(kind, points) {
-      const normal = unit(cross(sub(points[1], points[0]), sub(points[2], points[0])));
-      mesh.push({part, material, kind, points, normal});
-    }
-    const wall = side => ring.map(([x,y]) => [x,y,side*(depth-bevel)]);
-    const front = wall(1), back = wall(-1);
-    for (let i=0; i<n; i++) {
-      const j = (i+1)%n;
-      add('wall', [back[i],back[j],front[j],front[i]]);
-      outline.push([back[i],back[j]], [front[i],front[j]], [front[i],back[i]]);
-    }
-    for (const side of [1,-1]) {
-      const edge = side === 1 ? front : back;
-      const cap = inset.map(([x,y]) => [x,y,side*depth]);
-      for (let i=0; i<n; i++) {
-        const j = (i+1)%n;
-        const quad = [edge[i],edge[j],cap[j],cap[i]];
-        add('bevel', side === 1 ? quad : quad.reverse());
-      }
-      add('face', side === 1 ? cap : cap.reverse());
-    }
-  }
-  solid(0,'ink',16,1.4, [[109.5,124],[89.5,283.5],[270,265],[284.5,133.5]]);
-  solid(1,'pearl',20,2.1, [[353,181.5],[205.5,0],[178,171.5]]);
-  solid(2,'pearl',20,2.1, [[0,217.5],[138.5,320.5],[171,127.5]]);
-  solid(3,'pearl',20,2.1, [[311.5,302],[154,302],[268,132.5]]);
-  solid(4,'rose',28,2, [[104.5,162.5],[89.5,284],[145.5,278],[171,127.5]]);
-  solid(5,'rose',28,2, [[185,128],[178,171.5],[239.5,175],[172,275],[270,265],[284.5,133.5]]);
-
-  // Split intersecting polygons once in model space. Walking this BSP tree
-  // back to front keeps the side walls and raised digits correctly occluded
-  // even when the camera is exactly level with the narrow edge.
-  function partition(faces) {
-    if (!faces.length) return null;
-    const plane = faces[0], axis = plane.normal, offset = dot(axis, plane.points[0]);
-    const behind = [], above = [], flat = [];
-    for (const face of faces) {
-      const p = face.points, distances = p.map(v => dot(axis,v) - offset);
-      const lo = min(...distances), hi = max(...distances);
-      if (lo >= -EPS && hi <= EPS) flat.push(face);
-      else if (hi <= EPS) behind.push(face);
-      else if (lo >= -EPS) above.push(face);
-      else {
-        const a = [], b = [];
-        for (let i=0; i<p.length; i++) {
-          const j = (i+1)%p.length, d = distances[i], e = distances[j];
-          if (d <= EPS) a.push(p[i]);
-          if (d >= -EPS) b.push(p[i]);
-          if ((d > EPS && e < -EPS) || (d < -EPS && e > EPS)) {
-            const cut = p[i].map((x,k) => x + (p[j][k]-x) * d/(d-e));
-            a.push(cut);
-            b.push(cut);
-          }
-        }
-        behind.push({...face, points:a});
-        above.push({...face, points:b});
-      }
-    }
-    return {axis, flat, behind:partition(behind), above:partition(above)};
-  }
-  // Start with the parallel cap planes to keep the polygon count small.
-  const tree = partition([...mesh].sort((a,b) => abs(b.normal[2])-abs(a.normal[2])));
-
-  const enamel = {
-    ink:   ['#272437','#191724','#100f1b','#26233a'],
-    pearl: ['#9ccfd8','#e0def4','#fffaf3','#c4a7e7'],
-    rose:  ['#f69aaa','#eb6f92','#f27d9c','#d55880']
-  };
-  const walls = {
-    ink:   [[18,16,30],[110,106,134]],
-    pearl: [[67,57,87],[220,208,248]],
-    rose:  [[119,41,66],[255,171,187]]
-  };
-  function lighting(ctx, face, c, s) {
-    const [x,y,z] = face.normal;
-    const nx = x*c + z*s, nz = z*c - x*s;
-    if (face.kind === 'face') {
-      const [a,b,d,e] = enamel[face.material];
-      const g = ctx.createLinearGradient(-137,-173,125,155);
-      g.addColorStop(0,a);
-      g.addColorStop(.24,b);
-      g.addColorStop(.51 + nx*.18,d);
-      g.addColorStop(1,e);
-      return g;
-    }
-    const [dark,bright] = walls[face.material];
-    const light = clamp(.29 + .32*nz - .24*nx - .42*y);
-    const tint = t => 'rgb(' + dark.map((v,i) => Math.round(v + clamp(t)*(bright[i]-v))).join(',') + ')';
-    if (face.kind === 'bevel') return tint(light + .22);
-    const g = ctx.createLinearGradient(0,-161,0,161);
-    g.addColorStop(0, tint(light + .27));
-    g.addColorStop(.32 + .2*nx, tint(light - .35));
-    g.addColorStop(.55 + .16*nx, tint(light + .43));
-    g.addColorStop(1, tint(light - .18));
-    return g;
-  }
-  function drawModel(ctx, c, s) {
-    const paint = new Map();
-    function visit(node) {
-      if (!node) return;
-      const front = node.axis[2]*c - node.axis[0]*s > 0;
-      visit(front ? node.behind : node.above);
-      for (const face of node.flat) {
-        const n = face.normal;
-        if (n[2]*c - n[0]*s <= EPS) continue;
-        if (!paint.has(n)) paint.set(n, lighting(ctx,face,c,s));
-        ctx.beginPath();
-        for (const [x,y,z] of face.points) ctx.lineTo(x*c + z*s, y);
-        ctx.closePath();
-        ctx.strokeStyle = ctx.fillStyle = paint.get(n);
-        ctx.stroke();
-        ctx.fill();
-      }
-      visit(front ? node.above : node.behind);
-    }
-    ctx.lineJoin = 'round';
-    // Cover subpixel seams between coplanar fragments on small canvases.
-    ctx.lineWidth = max(.85, 1.15 / ctx.getTransform().a);
-    visit(tree);
-  }
-
-  // Intersect rays with the projected edges to follow the actual silhouette.
-  // Narrow the fan with the model so its profile gets as many samples as the face.
+  // Radii sampled from each transparent render, including hat, snow and ice.
+  // Stored separately so file:// and the offline player need no pixel readback.
+  const radii = Uint8Array.from(atob(window.WinterContours), c => c.charCodeAt(0));
+  const frames = 240, front = 228;
   const count = 320;
   const rays = Array.from({length:count}, (_,i) => {
     const a = i * TAU / count;
     return {x:sin(a), y:-cos(a), phase:a, frequency:abs(2*i/count-1)};
   });
-  function silhouette(c, s) {
-    const aspect = hypot(c,.17*s);
-    // Give each projected edge a rounded margin, including the three sharp tips.
-    const pad = 12;
-    const segments = outline.map(([a,b]) => {
-      const x = a[0]*c + a[2]*s, y = a[1];
-      const dx = b[0]*c + b[2]*s - x, dy = b[1] - y;
-      const shift = Math.sign(x*dy-y*dx)*pad/max(EPS,hypot(dx,dy));
-      const u = x + dy*shift, v = y - dx*shift;
-      return {x,y,dx,dy,u,v,area:u*dy-v*dx};
+  // Geometry measured from the Blender model in its local coordinate space.
+  // Socket XYZ, tip drift in X/Z, original length and radius of the root.
+  const sockets = [
+    [-12.5, -138.15, 7, -0.29, 1.83, 16.6, 4.32],
+    [-0.5, -138.15, 10, -1.24, 3.11, 36.6, 7.93],
+    [8.8, -138.15, 9, 0.73, 1.78, 21.6, 4.12],
+    [18.5, -138.15, 5, -0.13, 2.55, 26.6, 5.52],
+    [60.5, -138.15, 9, -0.09, 1.67, 17.6, 4.34],
+    [70.5, -138.15, 6, -0.65, 3.44, 40.6, 8.63],
+    [80.9, -138.15, 11, -0.02, 2.05, 25.6, 4.44],
+    [94.5, -138.15, 8, -2.54, 4.11, 57.6, 10.85],
+    [105.5, -138.15, 5, -0.74, 1.94, 22.6, 4.49],
+    [120.5, -138.15, 9, 0.6, 2, 19.6, 5.28],
+    [-170.5, -58.11, 8, 0.62, 1.89, 17.6, 4.38],
+    [-160.5, -65.55, 11, 0.09, 2.94, 37.6, 6.68],
+    [-152, -71.87, 8, -0.39, 1.5, 18.6, 3.61],
+    [-141.5, -79.68, 12, 0.5, 2.44, 27.6, 5.67],
+    [-106.5, -105.71, 8, 0.31, 1.78, 16.6, 4.69],
+    [118.5, -14.34, 9, 0.25, 1.89, 17.6, 4.07],
+    [131.5, -15.08, 8, 0.83, 3.5, 41.6, 8.73],
+    [140.5, -15.59, 11, -0.2, 1.89, 24.6, 4.14],
+    [154.5, -16.39, 6, -0.96, 2.61, 29.6, 6.56],
+    [166.5, -17.08, 8, 0.05, 1.78, 15.6, 4.29]
+  ];
+  // XYZ, radius and the frames where the front/back facets are occluded.
+  // These visibility intervals were ray-cast against the hat and the digits.
+  const stars = [
+    [23.5, 72.25, 22.7, 5, 59, 171, 37, 163],
+    [80.5, 53.25, 22.7, 5, 48, 167, 48, 169],
+    [114.5, 19.25, 22.7, 7, 28, 166, 68, 170],
+    [139.5, 0.25, 22.7, 6, 41, 164, 55, 172],
+    [26.5, 47.25, 22.7, 8, 52, 168, 44, 168],
+    [-135.5, -55.75, 22.7, 4, 46, 173, 49, 163],
+    [-95.5, -81.75, 22.7, 5, 49, 182, 47, 154],
+    [-89.5, -45.75, 22.7, 6, 48, 183, 48, 153],
+    [53.5, -127.75, 22.7, 6, 45, 168, 51, 168],
+    [112.5, -82.75, 22.7, 7, 36, 150, 60, 186],
+    [122.5, -129.75, 22.7, 3, 46, 157, 50, 179],
+    [-47.5, -29.75, 30.1, 3.8, 49, 168, 47, 168],
+    [-53.5, -68.75, 30.1, 4.8, 49, 168, 47, 168],
+    [69.5, -80.75, 30.1, 4.6, 48, 167, 48, 169],
+    [41.5, 6.25, 30.1, 4, 48, 168, 48, 168],
+    [78.5, -27.75, 30.1, 3.6, 48, 167, 48, 169]
+  ];
+  const tilt = 7*PI/180, up = cos(tilt), depth = sin(tilt);
+  function ornaments(frame, time) {
+    const a = frame*TAU/frames + PI*.1;
+    const c = cos(a), s = sin(a);
+    const tick = time*24 % frames;
+    const ice = sockets.map(([x,y,z,dx,dz,h,r], i) => {
+      // The hidden 3.6 units of ice inside the gold rim stay anchored.
+      const peak = 103 + (17*i)%40;
+      const p = tick < peak ? tick/peak : (frames-tick)/(frames-peak);
+      const length = 3.6 + (h-3.6)*(1.32 + .48*p*p*(3-2*p));
+      const u = x*c + z*s, v = (6-y)*up + (z*c-x*s)*depth;
+      const endX = u + dx*c + dz*s, endY = v + length*up + (dz*c-dx*s)*depth;
+      return {u,v,endX,endY,r:r*.78,light:sin(a*3+i*1.72+time*1.65)};
     });
-    const trace = rays.map(ray => {
-      const [rx,ry] = unit([ray.x*aspect,ray.y]);
-      let r = 0;
-      for (const {x,y,dx,dy,u,v,area} of segments) {
-        const dist = x*ry - y*rx;
-        if (abs(dist) < pad) r = max(r,x*rx + y*ry + Math.sqrt(pad*pad-dist*dist));
-        const det = rx*dy - ry*dx;
-        if (abs(det) < EPS) continue;
-        const t = (u*ry - v*rx)/det;
-        if (t >= -EPS && t <= 1+EPS) r = max(r,area/det);
+    return {c,s,ice};
+  }
+
+  function paintIce(ctx, {ice}) {
+    // Build translucent facets behind the enamel. The opaque parts of the
+    // rendered model occlude their roots, even when viewed edge-on.
+    for (const {u,v,endX:x,endY:y,r,light} of ice) {
+      const dx = x-u, dy = y-v;
+      const shade = ctx.createLinearGradient(u-r,v,u+r,v-2*r*dx/dy);
+      shade.addColorStop(0,'#e0def4d9');
+      shade.addColorStop(.24,'#7f98bcaf');
+      shade.addColorStop(.69,'#9ccfd899');
+      shade.addColorStop(.94,'#e0def4eb');
+      ctx.fillStyle = shade;
+      ctx.beginPath();
+      ctx.moveTo(u-r,v);
+      ctx.lineTo(u+dx*.32-r*.68,v+dy*.32);
+      ctx.lineTo(x,y);
+      ctx.lineTo(u+dx*.22+r*.72,v+dy*.22);
+      ctx.lineTo(u+r,v);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(230,250,255,' + (.45+.27*light) + ')';
+      ctx.beginPath();
+      ctx.moveTo(u-r*.6,v);
+      ctx.lineTo(u+dx*.43+r*.14,v+dy*.43);
+      ctx.lineTo(x,y);
+      ctx.fill();
+    }
+  }
+
+  const gleam = new Path2D('M0 -1 Q.055 -.09 .19 -.07 L.78 0 L.19 .07 Q.055 .09 0 1 Q-.055 .09 -.19 .07 L-.78 0 L-.19 -.07 Q-.055 -.09 0 -1');
+  function twinkle(ctx, {c,s}, frame, t) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const halo = ctx.createRadialGradient(0,0,0,0,0,1.22);
+    halo.addColorStop(0,'#fffaf3ee');
+    halo.addColorStop(.18,'#f6c17794');
+    halo.addColorStop(.49,'#f6c17732');
+    halo.addColorStop(1,'#eb6f9200');
+    for (let i=0; i<stars.length; i++) {
+      const [x,y,z,r,leave,enter,start,end] = stars[i];
+      if (c>0 ? (frame>leave && frame<enter) : (frame<start || frame>end)) continue;
+      const face = c>0 ? z : -z;
+      const n = c>0 ? i : i+stars.length;
+      const phase = TAU*(t/10*(3+n%3) + n*.381966);
+      const flash = (.5 + .5*cos(phase))**9 * Math.sqrt(abs(c));
+      if (flash < .018) continue;
+      const span = (7 + 1.65*r)*(.52+.64*flash);
+      ctx.save();
+      ctx.translate(x*c + face*s, (6-y)*up + (face*c-x*s)*depth);
+      ctx.rotate(.17*sin(phase) + .08*s);
+      ctx.scale(span,span);
+      ctx.globalAlpha = flash;
+      ctx.fillStyle = halo;
+      ctx.fillRect(-1.22,-1.22,2.44,2.44);
+      ctx.fillStyle = '#fffaf3';
+      ctx.fill(gleam);
+      ctx.rotate(PI/4);
+      ctx.scale(.46,.43);
+      ctx.globalAlpha *= .61;
+      ctx.fill(gleam);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function silhouette(frame, {c,s,ice}) {
+    const aspect = hypot(c, .22*s);
+    // Expand the baked contour around the moving ice tips. Sample the
+    // tapered shafts too, so side views keep a continuous light ribbon.
+    const trace = rays.map(({x,y}, i) => {
+      const len = hypot(x*aspect,y);
+      const dx = x*aspect/len, dy = y/len;
+      let radius = radii[frame*count+i] * (520/460);
+      if (dy > 0) {
+        for (const {u,v,endX,endY,r} of ice) {
+          for (let k=0; k<=4; k++) {
+            const f = .25*k;
+            const tx = endX+(u-endX)*f, ty = endY+(v-endY)*f;
+            const cross = tx*dy - ty*dx, pad = 12+r*f;
+            if (abs(cross)<pad) {
+              radius = max(radius, tx*dx+ty*dy + Math.sqrt(pad*pad-cross*cross));
+            }
+          }
+        }
       }
-      return [r*rx, r*ry];
+      return [radius*dx, radius*dy];
     });
-    // Round only the light, never the metalwork.
     return rays.map((ray,i) => {
       let x = 0, y = 0;
-      for (let j=-4; j<=4; j++) {
-        const p = trace[(i+j+count)%count], weight = (5-abs(j))/25;
+      for (let j=-5; j<=5; j++) {
+        const p = trace[(i+j+count)%count], weight = (6-abs(j))/36;
         x += p[0]*weight;
         y += p[1]*weight;
       }
-      const [nx,ny] = unit([ray.x,ray.y*aspect]);
-      return {x,y,nx,ny};
+      const len = hypot(ray.x, ray.y*aspect);
+      const nx = ray.x/len, ny = ray.y*aspect/len;
+      return {x:x+7*nx, y:y+7*ny, nx, ny};
     });
   }
 
   window.Logo = class Logo {
-    static mesh = mesh;
     angle = 0;
     turning = true;
     response = 1;
@@ -219,7 +196,7 @@
       }
     }
 
-    corona(ctx, c, s, t) {
+    corona(ctx, t) {
       const strength = this.response;
       const alpha = clamp(strength*(.12 + .82*this.power));
       const ink = ctx.createLinearGradient(-165,140,153,-154);
@@ -228,11 +205,6 @@
       ink.addColorStop(.56,'#e99ac1');
       ink.addColorStop(.76,'#c4a7e7');
       ink.addColorStop(1,'#9ccfd8');
-      if (this.lastCos !== c || this.lastSin !== s) {
-        this.rim = silhouette(c,s);
-        this.lastCos = c;
-        this.lastSin = s;
-      }
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.lineJoin = 'round';
@@ -262,12 +234,19 @@
     }
 
     draw(ctx, w, h, m) {
-      const a = this.turning ? this.angle : 0;
-      const c = cos(a), s = sin(a);
+      const index = this.turning ? Math.round(this.angle*frames/TAU) % frames : front;
+      const frame = WinterStage.logo.frame(index, this.turning);
+      if (!frame) return;
+      if (this.lastFrame !== frame.index || this.lastTime !== m.time) {
+        this.frost = ornaments(frame.index, m.time);
+        this.lastTime = m.time;
+        this.lastFrame = frame.index;
+        this.rim = null;
+      }
       // Orthographic projection. The only scale is the viewport fit.
-      const size = min(w*.61,h*.57)/353;
+      const size = min(w*.61,h*.54)/353;
       ctx.save();
-      ctx.translate(w*.5,h*(w<h ? .455 : .48));
+      ctx.translate(w*.5,h*(w<h ? .455 : .438));
       ctx.scale(size,size);
       const shade = ctx.createRadialGradient(0,0,0,0,0,285);
       shade.addColorStop(0,'#100f1be0');
@@ -275,8 +254,14 @@
       shade.addColorStop(1,'#19172400');
       ctx.fillStyle = shade;
       ctx.fillRect(-285,-285,570,570);
-      if (this.response) this.corona(ctx,c,s,m.time);
-      drawModel(ctx,c,s);
+      if (this.response) {
+        this.rim ??= silhouette(frame.index, this.frost);
+        this.corona(ctx,m.time);
+      }
+      paintIce(ctx, this.frost);
+      ctx.imageSmoothingQuality = 'high';
+      frame.paint(ctx, -260, -260, 520, 520);
+      twinkle(ctx, this.frost, frame.index, m.time);
       ctx.restore();
     }
   };

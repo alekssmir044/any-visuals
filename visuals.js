@@ -198,12 +198,14 @@
       const floor = h - (show ? 0 : h < 360 ? 26 : 36);
       this.spectrum(m, floor, show);
       model.logo.draw(ctx, w, floor, m);
+      model.winter.draw(ctx, w, floor, m.time, m);
     }
   }
 
   window.Visuals = class Visuals {
     constructor() {
       this.logo = new Logo();
+      this.winter = new WinterStage(() => this.draw());
       this.motion = new Envelope();
       this.signal = { db: new Float32Array(N) };
       this.gain = 0;

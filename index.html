@@ -30,12 +30,14 @@
   button, .show #fullscreen { transition: none }
 }
   </style>
-  <link rel="stylesheet" href="styles.css?v=2.1.0">
-  <script defer src="audio.js?v=2.1.0"></script>
-  <script defer src="logo.js?v=2.1.0"></script>
-  <script defer src="visuals.js?v=2.1.0"></script>
-  <script defer src="projection.js?v=2.1.0"></script>
-  <script defer src="app.js?v=2.1.0"></script>
+  <link rel="stylesheet" href="styles.css?v=2.2.0">
+  <script defer src="audio.js?v=2.2.0"></script>
+  <script defer src="assets/winter/contours.js?v=2.2.0"></script>
+  <script defer src="winter.js?v=2.2.0"></script>
+  <script defer src="logo.js?v=2.2.0"></script>
+  <script defer src="visuals.js?v=2.2.0"></script>
+  <script defer src="projection.js?v=2.2.0"></script>
+  <script defer src="app.js?v=2.2.0"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -92,6 +94,8 @@
           <label for="response">Пульсация контура <output id="responseLabel" for="response"></output></label>
           <input type="range" min="0" max="160" step="5" value="100" id="response">
           <label class="check"><input type="checkbox" id="rotation" checked>Вращение логотипа</label>
+          <label class="check"><input type="checkbox" id="snow" checked>Снег</label>
+          <label class="check"><input type="checkbox" id="dancer" checked>Танцующий снеговик</label>
         </section>
         <button class="icon plain" id="fullscreen" aria-label="На весь экран" title="На весь экран (F)" aria-keyshortcuts="F"><svg aria-hidden="true"><use href="#expand"/></svg></button>
       </div>
@@ -99,7 +103,7 @@
 
     <main>
       <section id="spectrum" aria-label="Горизонтальный спектр с объёмным логотипом">
-        <canvas aria-label="Частоты от 20 Гц до 20 кГц слева направо. Объёмный логотип 17 вращается вокруг вертикальной оси. Световой контур пульсирует в ритме звука."></canvas>
+        <canvas aria-label="Частоты от 20 Гц до 20 кГц слева направо. Объёмный логотип 17 вращается вокруг вертикальной оси. Световой контур пульсирует в ритме звука. По всей сцене идёт снег, внизу танцует снеговик."></canvas>
         <div class="readout">
           <h2><svg aria-hidden="true"><use href="#i-spectrum"/></svg>Спектр</h2>
           <span id="hz" title="Частота самого сильного пика">— Гц</span>

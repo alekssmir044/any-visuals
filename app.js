@@ -19,6 +19,12 @@
   }
   rotation();
   $('rotation').onchange = rotation;
+  for (const id of ['snow', 'dancer']) {
+    $(id).onchange = () => {
+      visuals.winter[id] = $(id).checked;
+      visuals.draw();
+    };
+  }
   reduced.addEventListener('change', () => {
     $('rotation').checked = !reduced.matches;
     rotation();
