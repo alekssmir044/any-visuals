@@ -24,6 +24,7 @@
   function analyse(frame, signal) {
     const { db, detail, sampleRate, left, right } = frame;
     const bin = sampleRate / (2 * detail.length);
+    const ratio = db.length / detail.length;
     let strongest = -Infinity, index = 0;
     for (let i = Math.ceil(20 / bin); i < detail.length && i * bin <= 20000; i++) {
       if (detail[i] > strongest) { strongest = detail[i]; index = i; }
@@ -33,8 +34,8 @@
     signal.hz = strongest > -96 ? (index + (Number.isFinite(offset) ? max(-.5, min(offset, .5)) : 0)) * bin : 0;
     for (let i = 0; i < N; i++) {
       const start = edges[i] / bin, end = edges[i + 1] / bin;
-      const fast = sample(db, start / 4, end / 4);
-      const value = edges[i] < 600 ? mix(sample(detail, start, end), fast, unit((edges[i] - 270) / 330)) : fast;
+      const fast = sample(db, start * ratio, end * ratio);
+      const value = edges[i] < 850 ? mix(sample(detail, start, end), fast, unit((edges[i] - 330) / 520)) : fast;
       signal.db[i] = value + 13.55;
     }
     let sum = 0;
@@ -76,21 +77,23 @@
     }
     update(dt, signal, gain, reset = false) {
       let bass = 0, mid = 0, high = 0, onset = 0, maxBass = 0, maxMid = 0, maxHigh = 0;
-      const rise = 1 - exp(-dt * 32), fall = 1 - exp(-dt * 8);
+      // Take most of a transient in one frame, then clear space for the next hit.
+      const rise = 1 - exp(-dt * 108), fall = 1 - exp(-dt * 16);
       for (let i = 0; i < N; i++) {
         const target = unit((signal.db[i] + gain + 82) / 82);
         const delta = target - this.bands[i];
         const v = this.bands[i] = reset ? target : this.bands[i] + delta * (delta > 0 ? rise : fall);
-        this.peaks[i] = reset ? v : max(v, this.peaks[i] - dt * .44);
-        onset += max(0, delta - .035) * (i < 100 ? .058 : .019);
+        this.peaks[i] = reset ? v : max(v, this.peaks[i] - dt * .95);
+        // Weight upward spectral changes by energy so the noise floor stays quiet.
+        onset += max(0, delta - .04) * target * (i < 100 ? .087 : .027);
         if (i < 100) { bass += v * v; maxBass = max(maxBass, v); }
         else if (i < 200) { mid += v * v; maxMid = max(maxMid, v); }
         else { high += v * v; maxHigh = max(maxHigh, v); }
       }
       const level = unit(sqrt(signal.rms * pow(10, gain / 20) * 2.7));
-      const hit = unit(onset + 2.1 * (level - (this.level || 0)));
-      this.hit = reset ? 0 : max(hit, this.hit * exp(-dt * 6.8));
-      this.level = reset ? level : follow(this.level, level, dt, 28, 8);
+      const hit = unit(onset + 3.2 * (level - (this.level || 0)));
+      this.hit = reset ? 0 : max(hit, this.hit * exp(-dt * 11));
+      this.level = reset ? level : follow(this.level, level, dt, 50, 16);
       this.bass = unit(.104 * sqrt(bass) + .42 * maxBass);
       this.mid = unit(.108 * sqrt(mid) + .38 * maxMid);
       this.high = unit(.12 * sqrt(high) + .4 * maxHigh);
@@ -136,7 +139,10 @@
     spectrum(m, floor, show) {
       const {ctx, w, h, ink} = this;
       const count = max(1, min(N, Math.floor(w / 4))), step = w / count;
-      const scale = floor * (w < h ? .49 : .65);
+      // Lift quieter bars and leave headroom for peaks and the frequency label.
+      // The display curve never feeds back into the logo or the audio graph.
+      const scale = max(1, min(floor * (w < h ? .84 : .94), floor - (show ? 8 : 50)));
+      const heightAt = level => scale * level * (1 + .22 * (1 - level));
       const bw = max(1, step * .69);
       ctx.save();
       ctx.fillStyle = ink;
@@ -150,9 +156,9 @@
           peak = max(peak, m.peaks[j]);
         }
         const x = step * (i + .5) - bw * .5;
-        const height = max(1, db * scale);
+        const height = max(1, heightAt(db));
         ctx.rect(x, floor - height, bw, height);
-        if (peak > .025) caps.rect(x, floor - peak * scale - 3, bw, max(1, bw * .38));
+        if (peak > .025) caps.rect(x, floor - heightAt(peak) - 3, bw, max(1, bw * .38));
       }
       ctx.fillStyle = ink;
       ctx.globalAlpha = .68;

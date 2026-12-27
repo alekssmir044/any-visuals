@@ -87,7 +87,7 @@
     response = 1;
     edge = new Float32Array(count);
     update(dt, m) {
-      // Only rotation about X. Accelerate through the narrow edge-on part
+      // Only rotation about Y. Accelerate through the narrow edge-on part
       // of the turn so the two faces stay legible for most of the cycle.
       if (this.turning) this.angle += dt * (.55 + .22 * m.bass + .38 * m.hit);
       const t = m.time;
@@ -95,7 +95,7 @@
         const {phase: a, frequency} = rim[i];
         const last = m.bands.length - 1, bin = Math.round(frequency * last);
         const local = (m.bands[max(0, bin - 2)] + 2 * m.bands[bin] + m.bands[min(last, bin + 2)]) * .25;
-        this.edge[i] = 4 + 11 * m.hit + 7 * m.bass + 15 * local * local
+        this.edge[i] = 3 + 15 * m.hit + 7 * m.bass + 19 * local * local
           + (6 * m.mid + 2 * m.level) * sin(7 * a - t * 3.4 + sin(t * 3 + 3 * a))
           + 5 * m.mid * cos(13 * a + 4 * t) + 2.8 * m.high * sin(31 * a - 8 * t);
       }
@@ -121,9 +121,11 @@
         for (let i = 0; i < count; i++) {
           const {x, y, nx, ny, phase: a} = rim[i];
           const pulse = this.edge[i] * strength;
-          const d = 6 + pulse * (.42 + 1.18 * spread) + spread * strength *
+          const reach = 6 + pulse * (.42 + 1.18 * spread) + spread * strength *
             (5 + 6 * m.mid * sin(10 * a - 4.6 * t + layer * .42));
-          const px = x + nx * d, py = y * c + ny * (d + 18 * abs(s));
+          // Compress the outer rings at extreme peaks to keep the rim in frame.
+          const d = reach <= 42 ? reach : 42 + 23 * (reach - 42) / (reach - 19);
+          const px = x * c + nx * (d + 18 * abs(s)), py = y + ny * d;
           path.lineTo(px, py);
         }
         path.closePath();
@@ -144,9 +146,9 @@
         const life = (p.start + t * p.speed) % 1;
         const distance = this.edge[p.edge] * strength + p.range * life * (.48 + .79 * m.high);
         const drift = p.drift * life;
-        const px = x + nx * distance - ny * drift;
-        const py = y * c + ny * (distance + 17 * abs(s)) + nx * drift;
-        const r = p.size * (1.14 + .26 * m.hit);
+        const px = x * c + nx * (distance + 17 * abs(s)) - ny * drift;
+        const py = y + ny * distance + nx * drift;
+        const r = p.size * (1.1 + .48 * m.hit + .19 * m.high);
         ctx.globalAlpha = alpha * (.58 + .42 * m.high) * (1 - life) ** 1.5;
         ctx.fillRect(px - r * .5, py - r * .5, r, r);
       }
@@ -154,22 +156,22 @@
     }
 
     draw(ctx, w, h, m) {
-      const t = this.turning ? this.angle : 0;
-      const angle = t - .36 * sin(2 * t) + .05 * sin(4 * t) - .11;
+      const t = this.angle;
+      const angle = this.turning ? t - .36 * sin(2 * t) + .05 * sin(4 * t) - .11 : 0;
       // Identical lettering on both sides, upright after each half turn.
       const c = abs(cos(angle)), s = sin(angle) * (cos(angle) < 0 ? -1 : 1);
       const k = this.response;
       // Reserve space for the brightest crest even at maximum response.
-      const scale = min(w * .60, h * .53) / 353;
-      const boost = k * (.105 * m.bass + .065 * m.level + .15 * m.hit);
-      const size = min(scale * (1 + boost), w * .77 / 353, h * .75 / 353);
-      const bend = k * (m.mid * 4.8 + m.high * 2.3 + m.hit * 5.2);
+      const scale = min(w * .55, h * .51) / 353;
+      const boost = k * (.105 * m.bass + .065 * m.level + .245 * m.hit);
+      const size = min(scale * (1 + boost), w * .70 / 353, h * .69 / 353);
+      const bend = k * (m.mid * 5.8 + m.high * 2.8 + m.hit * 7);
       const time = m.time;
       // Preserve the hub. Flex the three tips and run a wave along their rims.
       function point([x,y], z) {
         x -= 176.5; y -= 160;
-        const depth = y * s + z * c;
-        return [x, y * c - z * s, depth];
+        const depth = z * c - x * s;
+        return [x * c + z * s, y, depth];
       }
       function fin(shape) {
         const points = [];

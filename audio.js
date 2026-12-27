@@ -1,3 +1,6 @@
+// Short windows track percussion. A longer window resolves individual bass notes.
+const FAST_FFT = 1024, BASS_FFT = 4096;
+
 // One reusable media source per element. A new analysis graph clears FFT history
 // when switching sources, without requiring an AudioWorklet or a local server.
 window.AudioInput = class AudioInput {
@@ -5,12 +8,12 @@ window.AudioInput = class AudioInput {
     this.media = mediaElement;
     this.volume = 1;
     this.revision = 0;
-    this.otherChannel = new Float32Array(8192);
+    this.otherChannel = new Float32Array(BASS_FFT / 2);
     this.frame = {
-      db: new Float32Array(2048).fill(-Infinity),
-      detail: new Float32Array(8192).fill(-Infinity),
-      left: new Float32Array(2048),
-      right: new Float32Array(2048),
+      db: new Float32Array(FAST_FFT / 2).fill(-Infinity),
+      detail: new Float32Array(BASS_FFT / 2).fill(-Infinity),
+      left: new Float32Array(FAST_FFT),
+      right: new Float32Array(FAST_FFT),
       sampleRate: 0
     };
   }
@@ -98,7 +101,7 @@ window.AudioInput = class AudioInput {
     const analyser = size => {
       const node = ctx.createAnalyser();
       node.fftSize = size;
-      node.smoothingTimeConstant = 0.18;
+      node.smoothingTimeConstant = 0; // Envelope applies time-based smoothing once.
       return node;
     };
     // Explicit stereo with speaker mixing duplicates a mono input before splitting.
@@ -106,14 +109,13 @@ window.AudioInput = class AudioInput {
     stereo.channelCountMode = 'explicit';
     stereo.channelCount = 2;
     const split = ctx.createChannelSplitter(2);
-    const dbL = analyser(4096), dbR = analyser(4096);
-    const detailL = analyser(16384), detailR = analyser(16384);
-    const left = analyser(2048), right = analyser(2048);
+    const dbL = analyser(FAST_FFT), dbR = analyser(FAST_FFT);
+    const detailL = analyser(BASS_FFT), detailR = analyser(BASS_FFT);
     source.connect(stereo);
     stereo.connect(split);
-    for (const node of [left, dbL, detailL]) split.connect(node, 0);
-    for (const node of [right, dbR, detailR]) split.connect(node, 1);
-    this.graph = { source, stereo, split, dbL, dbR, detailL, detailR, left, right };
+    for (const node of [dbL, detailL]) split.connect(node, 0);
+    for (const node of [dbR, detailR]) split.connect(node, 1);
+    this.graph = { source, stereo, split, dbL, dbR, detailL, detailR };
 
     // Only the file has an output path. Volume never affects the analysis.
     if (source === this.fileSource) {
@@ -140,8 +142,8 @@ window.AudioInput = class AudioInput {
     if (graph) {
       this.#spectrum(graph.dbL, graph.dbR, frame.db);
       this.#spectrum(graph.detailL, graph.detailR, frame.detail);
-      graph.left.getFloatTimeDomainData(frame.left);
-      graph.right.getFloatTimeDomainData(frame.right);
+      graph.dbL.getFloatTimeDomainData(frame.left);
+      graph.dbR.getFloatTimeDomainData(frame.right);
     }
     return frame;
   }
